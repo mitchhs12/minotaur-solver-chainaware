@@ -1,3 +1,6 @@
 # Miner solver dependencies.
-# Core deps for the baseline solver (Uniswap V3 pool discovery, RPC quoting).
-web3>=6.15.0
+#
+# The validator screening pipeline builds submissions with `docker build
+# --network=none`, so this file must stay limited to packages already present
+# in the solver base image. BaselineSwapSolver imports Web3 lazily and falls
+# back to snapshot routing when Web3 is unavailable.

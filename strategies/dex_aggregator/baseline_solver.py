@@ -653,10 +653,11 @@ class BaselineSwapSolver(IntentSolver):
         self._discover_pools_for_pair(chain_id, token_in, token_out, pool_states)
 
         # Intermediary pairs for multi-hop
-        from strategies.dex_aggregator.pool_math import _DEFAULT_INTERMEDIARIES
+        from strategies.dex_aggregator.pool_math import default_intermediaries_for_chain
 
         in_lower, out_lower = token_in.lower(), token_out.lower()
-        for mid in _DEFAULT_INTERMEDIARIES:
+        intermediaries = default_intermediaries_for_chain(chain_id)
+        for mid in intermediaries:
             mid_lower = mid.lower()
             if mid_lower == in_lower or mid_lower == out_lower:
                 continue
@@ -676,7 +677,7 @@ class BaselineSwapSolver(IntentSolver):
                     self._query_pool_state, self._pair_discovery_cache,
                     cache_ttl=self._pool_cache_ttl,
                 )
-                for mid in _DEFAULT_INTERMEDIARIES:
+                for mid in intermediaries:
                     mid_lower = mid.lower()
                     if mid_lower == in_lower or mid_lower == out_lower:
                         continue
@@ -822,6 +823,7 @@ class BaselineSwapSolver(IntentSolver):
             if amount_in > 0:
                 route = self._find_best_executable_route(
                     pool_states, input_token, output_token, amount_in,
+                    chain_id=chain_id,
                 )
                 if route is not None:
                     output_amount, route_desc, hops = route
@@ -1297,6 +1299,7 @@ class BaselineSwapSolver(IntentSolver):
         token_in: str,
         token_out: str,
         amount_in: int,
+        chain_id: int | None = None,
     ) -> tuple[int, str, list[dict[str, Any]]] | None:
         """Find the best route across all DEXes, but only return one we
         can actually execute as a single transaction.
@@ -1313,7 +1316,9 @@ class BaselineSwapSolver(IntentSolver):
         """
         from strategies.dex_aggregator.pool_math import find_best_route
 
-        unrestricted = find_best_route(pool_states, token_in, token_out, amount_in)
+        unrestricted = find_best_route(
+            pool_states, token_in, token_out, amount_in, chain_id=chain_id,
+        )
         if unrestricted is None:
             return None
 
@@ -1335,7 +1340,9 @@ class BaselineSwapSolver(IntentSolver):
         for subset in (v3_only, aero_only):
             if not subset:
                 continue
-            r = find_best_route(subset, token_in, token_out, amount_in)
+            r = find_best_route(
+                subset, token_in, token_out, amount_in, chain_id=chain_id,
+            )
             if r is not None:
                 candidates.append(r)
 
@@ -1881,6 +1888,7 @@ class BaselineSwapSolver(IntentSolver):
         # back to single-DEX, leaving a quote/plan output mismatch).
         result = self._find_best_executable_route(
             pool_states, input_token, output_token, amount_in,
+            chain_id=chain_id,
         )
         if result is None:
             raise ValueError(

@@ -188,11 +188,39 @@ def price_to_tick(token0_per_token1: float, token0_decimals: int, token1_decimal
     return int(math.log(price_raw) / math.log(1.0001))
 
 
-# Common intermediary tokens for multi-hop routing (mainnet addresses)
+# Common intermediary tokens for multi-hop routing (mainnet addresses).
+#
+# Kept for backward compatibility with callers that import the constant
+# directly. New routing code should use default_intermediaries_for_chain()
+# so Base and BT EVM do not accidentally probe Ethereum token addresses.
 _DEFAULT_INTERMEDIARIES = [
     "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",  # WETH
     "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",  # USDC
 ]
+
+
+_DEFAULT_INTERMEDIARIES_BY_CHAIN = {
+    1: _DEFAULT_INTERMEDIARIES,
+    31337: _DEFAULT_INTERMEDIARIES,
+    8453: [
+        "0x4200000000000000000000000000000000000006",  # WETH
+        "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",  # USDC
+        "0xd9aAEc86B65D86f6A7B5B1b0c42FFA531710b6CA",  # USDbC
+        "0xcbB7C0000aB88B473b1f5aFd9ef808440eed33Bf",  # cbBTC
+        "0x940181a94A35A4569E4529A3CDfB74e38FD98631",  # AERO
+    ],
+    964: [
+        "0x9Dc08C6e2BF0F1eeD1E00670f80Df39145529F81",  # WTAO
+        "0xB833E8137FEDf80de7E908dc6fea43a029142F20",  # USDC
+    ],
+}
+
+
+def default_intermediaries_for_chain(chain_id: int | None = None) -> list[str]:
+    """Return chain-appropriate token intermediaries for multi-hop routing."""
+    if chain_id is None:
+        return list(_DEFAULT_INTERMEDIARIES)
+    return list(_DEFAULT_INTERMEDIARIES_BY_CHAIN.get(int(chain_id), _DEFAULT_INTERMEDIARIES))
 
 
 def find_best_route(
@@ -201,6 +229,7 @@ def find_best_route(
     token_out: str,
     amount_in: int,
     intermediaries: list[str] | None = None,
+    chain_id: int | None = None,
 ) -> tuple[int, str, list[dict[str, Any]]] | None:
     """Find the best route for a swap, including multi-hop paths.
 
@@ -214,14 +243,16 @@ def find_best_route(
         token_out: Output token address.
         amount_in: Input amount in smallest unit.
         intermediaries: Addresses to try as intermediate hops.
-            Defaults to WETH and USDC on mainnet.
+            Defaults to chain-appropriate WETH/USDC-style assets.
+        chain_id: Optional chain ID used to choose default intermediaries
+            when ``intermediaries`` is not provided.
 
     Returns:
         (output_amount, route_description, hops) or None.
         Each hop is a dict with pool_addr, pool_state, fee, zero_for_one.
     """
     if intermediaries is None:
-        intermediaries = _DEFAULT_INTERMEDIARIES
+        intermediaries = default_intermediaries_for_chain(chain_id)
 
     token_in_lower = token_in.lower()
     token_out_lower = token_out.lower()
